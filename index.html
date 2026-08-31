@@ -1,0 +1,109 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Pase de Lista QR</title>
+  <style>
+    body { font-family: Arial, sans-serif; text-align: center; background: #f4f6f8; margin: 0; padding: 20px; }
+    h2 { color: #2c3e50; }
+    #reader { width: 100%; max-width: 400px; margin: 0 auto; border-radius: 10px; overflow: hidden; }
+    input { padding: 10px; width: 90%; max-width: 380px; margin: 8px 0; border-radius: 6px; border: 1px solid #ccc; font-size: 16px; }
+    #resultado { margin-top: 20px; padding: 15px; border-radius: 8px; font-size: 18px; font-weight: bold; display: none; }
+    .exito { background: #d4edda; color: #155724; }
+    .error { background: #f8d7da; color: #721c24; }
+    .info { background: #fff3cd; color: #856404; }
+    #login, #escaner { display: none; }
+    button { padding: 12px 24px; background: #2c3e50; color: white; border: none; border-radius: 6px; font-size: 16px; cursor: pointer; }
+  </style>
+</head>
+<body>
+  <h2>📋 Pase de Lista QR</h2>
+
+  <div id="login">
+    <p>Nombre del maestro:</p>
+    <input type="text" id="nombreMaestro" placeholder="Ej. Prof. Juan Pérez">
+    <br>
+    <button onclick="iniciarSesion()">Comenzar a escanear</button>
+  </div>
+
+  <div id="escaner">
+    <p id="maestroActivo"></p>
+    <div id="reader"></div>
+    <div id="resultado"></div>
+  </div>
+
+  <script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
+  <script>
+    // ⚠️ Pega aquí la URL de tu implementación de Apps Script (termina en /exec)
+    const APPS_SCRIPT_URL = '1ZWSCWj5pklcBX36iVdRKHxI3ZpAVlru4254AFpQyfms';
+
+    let maestro = '';
+    let procesando = false;
+    let scanner;
+
+    function iniciarSesion() {
+      const nombre = document.getElementById('nombreMaestro').value.trim();
+      if (!nombre) { alert('Escribe tu nombre'); return; }
+      maestro = nombre;
+      document.getElementById('login').style.display = 'none';
+      document.getElementById('escaner').style.display = 'block';
+      document.getElementById('maestroActivo').innerText = 'Escaneando como: ' + maestro;
+      iniciarCamara();
+    }
+
+    function iniciarCamara() {
+      scanner = new Html5Qrcode("reader");
+      scanner.start(
+        { facingMode: "environment" },
+        { fps: 10, qrbox: 250 },
+        function (textoDecodificado) {
+          if (procesando) return;
+          procesando = true;
+          scanner.pause();
+          registrar(textoDecodificado);
+        }
+      );
+    }
+
+    function registrar(idAlumno) {
+      const div = document.getElementById('resultado');
+      div.style.display = 'block';
+      div.className = 'info';
+      div.innerText = 'Procesando...';
+
+      fetch(APPS_SCRIPT_URL, {
+        method: 'POST',
+        headers: { 'Content-Type': 'text/plain;charset=utf-8' }, // evita que el navegador mande una petición previa (preflight) que Apps Script no soporta
+        body: JSON.stringify({ idAlumno: idAlumno, maestro: maestro })
+      })
+        .then(function (res) { return res.json(); })
+        .then(function (res) {
+          div.className = res.exito ? 'exito' : (res.yaRegistrado ? 'info' : 'error');
+          div.innerText = res.exito
+            ? '✅ ' + res.nombre + ' — Asistencia registrada'
+            : (res.yaRegistrado ? 'ℹ️ ' + res.mensaje : '❌ ' + res.mensaje);
+
+          setTimeout(function () {
+            div.style.display = 'none';
+            procesando = false;
+            scanner.resume();
+          }, 2000);
+        })
+        .catch(function (err) {
+          div.className = 'error';
+          div.innerText = '❌ Error de conexión: ' + err.message;
+          setTimeout(function () {
+            div.style.display = 'none';
+            procesando = false;
+            scanner.resume();
+          }, 2000);
+        });
+    }
+
+    window.onload = function () {
+      document.getElementById('login').style.display = 'block';
+    };
+  </script>
+</body>
+</html>
